@@ -1,0 +1,137 @@
+@startuml
+title EVS SUTD Electricity Top-Up Flow
+
+actor User
+participant "SUTD Telegram Bot\n(bot/index.js)" as Bot
+participant "WebApp UI\n/app/sutd (React)" as WebApp
+participant "Express Backend\n(sutd router)" as Backend
+participant "SUTD WebPOS\nnus-utown.evs.com.sg\n/EVSSUTDWebPOS" as WebPOS
+participant "SUTD Portal\nnus-utown.evs.com.sg\n/SUTDMain" as Portal
+participant "Credit Payment JSP\n120.50.44.233\n/payment_sutd_credit" as CreditJSP
+participant "eNETS PaymentListener\nwww.enets.sg" as ENETSListener
+participant "eNETS Card Payment\n/GW2/uCredit/pay" as ENETSPay
+
+== Telegram bot flow ==
+note over Bot
+  Production: Telegram updates arrive through
+  the Express webhook at /telegram/webhook/*.
+  Development: Telegraf uses long polling.
+  The SUTD bot always uses the sutd hostel.
+  SUTD meters have no ORE data: address and
+  balance come from the SUTD portal instead.
+end note
+User -> Bot: /topup
+Bot -> User: Ask 8-digit SUTD Meter ID (skipped if saved)
+User -> Bot: Submit meter ID
+Bot -> User: Ask amount ($10–$50)
+User -> Bot: Submit amount
+Bot -> User: Show WebApp button
+User -> WebApp: Open Pay Now
+
+== WebApp loading ==
+WebApp -> Backend: GET /sutd/webapp?txtMtrId&txtAmount&chatId
+note over Backend: getSutdMeterSummary(meterId)
+Backend -> Portal: GET /SUTDMain/\nPOST /SUTDMain/loginServlet (meter ID)
+Portal --> Backend: Logged-in session (or METER_NOT_FOUND)
+Backend -> Portal: GET /SUTDMain/viewMeterCreditServlet
+Portal --> Backend: HTML → parseSutdMeterCredit()\n{ address, credit_bal }
+Backend --> WebApp: 302 → /app/sutd/loading?txtMtrId&txtAmount\n&chatId&address&balance
+note right: on any error the redirect still\nhappens, without address/balance
+
+== Purchase bootstrap ==
+WebApp -> Backend: GET /sutd/webapp/bootstrap?txtMtrId&txtAmount&chatId
+note over Backend: sutdValidationError()\n8-digit meter, $10–$50
+
+note over Backend: Promise.all(\n  runSutdPurchaseFlow(...),\n  getSutdMeterSummary(...).catch(→ empty)\n)
+
+par runSutdPurchaseFlow
+  Backend -> WebPOS: GET /EVSSUTDWebPOS/
+  WebPOS --> Backend: Main page
+
+  Backend -> WebPOS: POST /EVSSUTDWebPOS/loginServlet\n(txtMtrId, btnLogin, radRetail=1)
+  WebPOS --> Backend: Package selection page
+
+  Backend -> WebPOS: POST /EVSSUTDWebPOS/selectOfferServlet\n(txtAmount, hidMinPur=1, hidMaxPur=500, ...)
+  WebPOS --> Backend: Payment selection page\n(address parsed from WebPOS meter details)
+
+  Backend -> WebPOS: GET /EVSSUTDWebPOS/paymentServlet?mode=0&isDedicated=1\n[follows redirects via getFollowRedirects()]
+  WebPOS --> Backend: HTML with merchant_txn_ref
+
+  Backend -> CreditJSP: POST /payment_sutd_credit/creditpayment.jsp\n(amt, txn_amount (cents), currency_code=SGD,\nmerchant_txn_ref, payment_mode=CC,\nsubmission_mode=B, payment_type=SALE)
+  CreditJSP --> Backend: HTML with hidden eNETS message
+
+  Backend -> ENETSListener: POST /enets2/PaymentListener.do\n(message)
+  ENETSListener --> Backend: eNETS payment page\n(n, e, netsMid, netsTxnRef)
+
+else getSutdMeterSummary (parallel)
+  Backend -> Portal: loginServlet + viewMeterCreditServlet
+  Portal --> Backend: { address, credit_bal }
+end
+
+note over Backend: createPaymentSession()\nseals { txtMtrId, txtAmount, chatId,\naddress (WebPOS, else portal), balance,\nnets: { n, e, netsMid, netsTxnRef,\nmerchantTxnRef, actionUrl }, status: "pending" }\ninto an AES-256-GCM token (no server-side store)\npayment token, 10-minute TTL
+
+Backend --> WebApp: JSON { ok, redirectUrl: "/sutd/webapp/pay?token=<token>" }
+
+== Card entry ==
+note over WebApp: Client-side redirect\nwindow.location.href = redirectUrl
+WebApp -> Backend: GET /sutd/webapp/pay?token=<token>
+Backend --> WebApp: 302 → /app/sutd/pay?token=<token>
+WebApp -> Backend: GET /sutd/webapp/session?token=<token>
+Backend --> WebApp: { txtMtrId, txtAmount, address,\nbalance, n, e, netsMid, netsTxnRef, ... }
+note over WebApp: Card payment page\n(loads eNETS RSA scripts from enets.sg)
+
+User -> WebApp: Enter name, email, card no., exp MM/YY, CVV
+note over WebApp: RSA encrypt (cardNo + cvv)\nusing n/e from session
+
+WebApp -> Backend: POST /sutd/webapp/enets_pay\n(enc, netsMid, netsTxnRef, merchantTxnRef,\nname, expiryMonth, expiryYear, consumerEmail,\nbrowserInfo..., token)
+note over Backend: getPaymentSession(token, "payment")\nNETS fields from the token override the form
+
+== Payment & result ==
+alt submit lock already held for merchantTxnRef
+  Backend --> WebApp: 409 PAYMENT_ALREADY_PROCESSING
+else lock acquired (released in finally)
+  Backend -> ENETSPay: POST https://www.enets.sg/GW2/uCredit/pay
+  ENETSPay --> Backend: HTML response
+
+  alt EVS callback form found in eNETS HTML
+      note over Backend: extractEvsCallbackFromHtml()
+      Backend -> WebPOS: POST /EVSSUTDWebPOS/transSumServlet?status=...&id=...\n(message) — postSutdResultToEvs()
+      WebPOS --> Backend: Final transaction summary HTML
+      note over Backend: parseSutdTransactionSummary()\nnormalizeFinalOutcome()\nsource: "sutd_transsum"
+  else fallback receipt parser
+      note over Backend: parseEnetsResult()\nnormalizeFinalOutcome()\nsource: "enets_receipt_fallback"
+  end
+
+  note over Backend #LightYellow: createNotifiedResultToken()
+  Backend -> Bot: sendPaymentNotification(chatId, session,\n{ audience: "sutd" })
+  note right of Bot
+    success: recordSuccessfulTopup(session, "sutd") for /paid
+    sends ✅ / ⚠️ message to the user's chat,
+    with the SUTD roommate-share keyboard on success
+    (deduped by chatId + status + ref + completedAt)
+  end note
+  Bot -> User: Top-up result message
+  note over Backend: createPaymentResultSession()\nseals result + notifiedAt\nresult token, 24-hour TTL
+
+  Backend --> WebApp: JSON { ok, resultToken, status, reason,\nmerchantTxnRef, meterId, amount,\naddress, balance, source }
+end
+
+== Final UI ==
+note over WebApp: Client-side redirect\nwindow.location.href = "/sutd/webapp/result?token=<resultToken>"
+WebApp -> Backend: GET /sutd/webapp/result?token=<resultToken>
+Backend --> WebApp: 302 → /app/sutd/result?token=<resultToken>
+WebApp -> Backend: GET /sutd/webapp/session?token=<resultToken>
+Backend --> WebApp: { tokenKind: "result", status, merchantTxnRef,\ntxtMtrId, txtAmount, reason, address, balance }
+
+alt success
+    WebApp --> User: Top-Up Successful ✅
+else failure
+    WebApp --> User: Top-Up Failed ⚠️
+end
+
+opt User taps Close or Top up again
+    WebApp -> Backend: POST /sutd/webapp/notify { token: resultToken }
+    note over Backend: no-op if notifiedAt is set or status is pending,\notherwise resends via the SUTD bot\n(rate-limited by notifyLimiter)
+end
+
+@enduml

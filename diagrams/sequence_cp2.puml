@@ -3,39 +3,40 @@ title EVS cp2 Electricity Top-Up Flow
 
 actor User
 participant "Telegram Bot\n(bot/index.js)" as Bot
-participant "WebApp UI\n/webapp" as WebApp
+participant "WebApp UI\n/app (React)" as WebApp
 participant "Express Backend\n(cp2 router)" as Backend
-participant "EVS WebPOS\ncp2.evs.com.sg" as EVS
+participant "EVS WebPOS\nnus-utown.evs.com.sg" as EVS
 participant "Credit Payment JSP\n120.50.44.233" as CreditJSP
 participant "eNETS PaymentListener\nwww.enets.sg" as ENETSListener
 participant "eNETS Card Payment\n/GW2/uCredit/pay" as ENETSPay
 participant "ORE API\nore.evs.com.sg" as ORE
 
-== Telegram bot flow ==
-note over Bot
-  Production: Telegram updates arrive through
-  the Express webhook at /telegram/webhook/*.
-  Development: Telegraf uses long polling.
+== Entry ==
+note over User, WebApp #MistyRose
+  Legacy CP2 fallback: hidden from the bot's and the
+  website's hostel pickers (NUS /topup goes to cp2nus).
+  The backend routes are kept, so this flow runs only
+  when a /webapp?txtMtrId&txtAmount link is opened.
 end note
-User -> Bot: /topup
-Bot -> User: Ask hostel selection
-User -> Bot: Select hostel (cp2)
-Bot -> User: Ask 8-digit Meter ID
-User -> Bot: Submit meter ID
-Bot -> User: Ask amount ($6–$50)
-User -> Bot: Submit amount
-Bot -> User: Show WebApp button
-User -> WebApp: Open Pay Now
+User -> WebApp: Open /webapp link
 
 == WebApp loading ==
-WebApp -> Backend: GET /webapp?txtMtrId&txtAmount
+WebApp -> Backend: GET /webapp?txtMtrId&txtAmount&chatId
 Backend -> ORE: getMeterSummary(meterId)
 note right: single call returns\naddress + credit_bal
 ORE --> Backend: { address, credit_bal }
-Backend --> WebApp: Loading page with meter summary
+Backend --> WebApp: 302 → /app/loading?txtMtrId&txtAmount\n&chatId&address&balance
 
 == Purchase bootstrap ==
-WebApp -> Backend: GET /webapp/bootstrap?txtMtrId&txtAmount
+WebApp -> Backend: GET /webapp/bootstrap?txtMtrId&txtAmount&chatId
+
+note over Backend #LightYellow: step: meter_system_check\nguardCp2PaymentSystem()
+Backend -> EVS: POST /EVSWebPOS/loginServlet\n(isCp2Meter)
+EVS --> Backend: valid / invalid
+opt cp2 login invalid
+  Backend -> Backend: isCp2nusMeter()\n(cp2nus init_pay probe)
+  note right: if the meter belongs to cp2nus,\nreturn 400 WRONG_SYSTEM.\nA failed check is skipped, not blocking.
+end
 
 note over Backend: Promise.all(\n  runPurchaseFlow(...),\n  getMeterSummary(...)\n)
 
@@ -63,49 +64,74 @@ else getMeterSummary (parallel)
   ORE --> Backend: { address, credit_bal }
 end
 
-note over Backend: createPaymentSession()\nstores { txtMtrId, txtAmount, address, balance,\nnets: { n, e, netsMid, netsTxnRef,\nmerchantTxnRef, actionUrl }, status: "pending" }\nreturns opaque token
+note over Backend: createPaymentSession()\nseals { txtMtrId, txtAmount, chatId, address, balance,\nnets: { n, e, netsMid, netsTxnRef,\nmerchantTxnRef, actionUrl }, status: "pending" }\ninto an AES-256-GCM token (no server-side store)\npayment token, 10-minute TTL
 
 Backend --> WebApp: JSON { ok, redirectUrl: "/webapp/pay?token=<token>" }
 
 == Card entry ==
 note over WebApp: Client-side redirect\nwindow.location.href = redirectUrl
 WebApp -> Backend: GET /webapp/pay?token=<token>
-note over Backend: getPaymentSession(token)\nreads all NETS fields from session
-Backend --> WebApp: Card payment page\n(loads eNETS RSA scripts from enets.sg)
+Backend --> WebApp: 302 → /app/pay?token=<token>
+WebApp -> Backend: GET /webapp/session?token=<token>
+note over Backend: getPaymentSession(token)\nunseals the NETS fields
+Backend --> WebApp: { txtMtrId, txtAmount, address,\nbalance, n, e, netsMid, netsTxnRef, ... }
+note over WebApp: Card payment page\n(loads eNETS RSA scripts from enets.sg)
 
 User -> WebApp: Enter name, email, card no., exp MM/YY, CVV
 note over WebApp: RSA encrypt (cardNo + cvv)\nusing n/e from session\nvia jsbn/rsa.js from enets.sg
 
 WebApp -> Backend: POST /webapp/enets_pay\n(enc, netsMid, netsTxnRef, merchantTxnRef,\nname, expiryMonth, expiryYear, consumerEmail,\nbrowserInfo..., token)
-note over Backend: getPaymentSession(token)\nreads meterId, amount, address, balance
-Backend -> ENETSPay: POST https://www.enets.sg/GW2/uCredit/pay
-ENETSPay --> Backend: HTML response
+note over Backend: getPaymentSession(token, "payment")\nNETS fields from the token override the form
 
-== Result path ==
-alt EVS callback form found in eNETS HTML
-    note over Backend: extractEvsCallbackFromHtml()\nextracts action, status, id, message
+== Payment & result ==
+alt submit lock already held for merchantTxnRef
+  Backend --> WebApp: 409 PAYMENT_ALREADY_PROCESSING
+else lock acquired (released in finally)
+  Backend -> ENETSPay: POST https://www.enets.sg/GW2/uCredit/pay
+  ENETSPay --> Backend: HTML response
 
-    Backend -> EVS: POST /EVSWebPOS/transSumServlet?status=...&id=...\n(message)
-    EVS --> Backend: Final EVS transaction summary HTML
+  alt EVS callback form found in eNETS HTML
+      note over Backend: extractEvsCallbackFromHtml()\nextracts action, status, id, message
 
-    note over Backend: parseEvsTransactionSummary()\nnormalizeFinalOutcome()\nupdate session: { status, merchantTxnRef, reason }
-    Backend --> WebApp: JSON { ok, status, reason,\nmerchantTxnRef, meterId, amount,\naddress, balance, source: "evs_transsum" }
+      Backend -> EVS: POST /EVSWebPOS/transSumServlet?status=...&id=...\n(message)
+      EVS --> Backend: Final EVS transaction summary HTML
 
-else fallback receipt parser
-    note over Backend: parseEnetsResult()\nnormalizeFinalOutcome()\nupdate session: { status, merchantTxnRef, reason }
-    Backend --> WebApp: JSON { ok, status, merchantTxnRef,\namount, reason, source: "enets_receipt_fallback" }
+      note over Backend: parseEvsTransactionSummary()\nnormalizeFinalOutcome()\nsource: "evs_transsum"
+
+  else fallback receipt parser
+      note over Backend: parseEnetsResult()\nnormalizeFinalOutcome()\nsource: "enets_receipt_fallback"
+  end
+
+  note over Backend #LightYellow: createNotifiedResultToken()
+  Backend -> Bot: sendPaymentNotification(chatId, session)
+  note right of Bot
+    success: recordSuccessfulTopup() for /paid
+    sends ✅ / ⚠️ message to the user's chat,
+    with the roommate-share keyboard on success
+    (deduped by chatId + status + ref + completedAt)
+  end note
+  Bot -> User: Top-up result message
+  note over Backend: createPaymentResultSession()\nseals result + notifiedAt\nresult token, 24-hour TTL
+
+  Backend --> WebApp: JSON { ok, resultToken, status, reason,\nmerchantTxnRef, meterId, amount,\naddress, balance, source }
 end
 
 == Final UI ==
-note over WebApp: Client-side redirect\nwindow.location.href = "/webapp/result?token=<token>"
-WebApp -> Backend: GET /webapp/result?token=<token>
-note over Backend: getPaymentSession(token)\nreads status, merchantTxnRef, meterId,\namount, reason, address, balance
-Backend --> WebApp: renderFinalResultPage()
+note over WebApp: Client-side redirect\nwindow.location.href = "/webapp/result?token=<resultToken>"
+WebApp -> Backend: GET /webapp/result?token=<resultToken>
+Backend --> WebApp: 302 → /app/result?token=<resultToken>
+WebApp -> Backend: GET /webapp/session?token=<resultToken>
+Backend --> WebApp: { tokenKind: "result", status, merchantTxnRef,\ntxtMtrId, txtAmount, reason, address, balance }
 
 alt success
     WebApp --> User: Top-Up Successful ✅
 else failure
     WebApp --> User: Top-Up Failed ⚠️
+end
+
+opt User taps Close or Top up again
+    WebApp -> Backend: POST /webapp/notify { token: resultToken }
+    note over Backend: no-op if notifiedAt is set or status is pending,\notherwise resends the Telegram message\n(rate-limited by notifyLimiter)
 end
 
 @enduml
