@@ -77,6 +77,8 @@ db.exec(`
 
 ensureColumn("user_meters", "low_balance_alerts", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("user_meters", "alert_sent_at", "INTEGER NOT NULL DEFAULT 0");
+// The chat's own low-balance alert level in SGD; NULL means the default.
+ensureColumn("user_meters", "alert_threshold", "REAL");
 // "<reset date>:<days-before stage>" of the last balance-reset reminder sent.
 ensureColumn("user_meters", "reset_reminder", "TEXT NOT NULL DEFAULT ''");
 
@@ -390,7 +392,8 @@ function getSavedMeters(chatId) {
   return db
     .prepare(
       `
-      SELECT meter_id, hostel, label, saved_at, last_used, low_balance_alerts
+      SELECT meter_id, hostel, label, saved_at, last_used, low_balance_alerts,
+        alert_threshold
       FROM user_meters
       WHERE chat_id = ?
       ORDER BY last_used DESC, saved_at DESC, rowid DESC
@@ -404,6 +407,7 @@ function getSavedMeters(chatId) {
       savedAt: row.saved_at,
       lastUsed: row.last_used,
       lowBalanceAlerts: Boolean(row.low_balance_alerts),
+      alertThreshold: row.alert_threshold,
     }));
 }
 
@@ -425,11 +429,31 @@ function setLowBalanceAlerts(chatId, hostels, enabled) {
     .run(enabled ? 1 : 0, String(chatId), ...hostels).changes;
 }
 
+/**
+ * Set the low-balance alert level for a chat's saved meters and turn their
+ * alerts on. Clears any earlier alert, so the new level is checked afresh.
+ * @param {number|null} threshold SGD, or null for the default
+ * @returns {number} how many meters changed
+ */
+function setLowBalanceAlertThreshold(chatId, hostels, threshold) {
+  const placeholders = hostels.map(() => "?").join(", ");
+  return db
+    .prepare(
+      `
+      UPDATE user_meters
+      SET alert_threshold = ?, low_balance_alerts = 1, alert_sent_at = 0
+      WHERE chat_id = ? AND hostel IN (${placeholders})
+    `,
+    )
+    .run(threshold, String(chatId), ...hostels).changes;
+}
+
 function getLowBalanceAlertMeters() {
   return db
     .prepare(
       `
-      SELECT chat_id, meter_id, hostel, label, alert_sent_at, reset_reminder
+      SELECT chat_id, meter_id, hostel, label, alert_sent_at, reset_reminder,
+        alert_threshold
       FROM user_meters
       WHERE low_balance_alerts = 1
     `,
@@ -442,6 +466,7 @@ function getLowBalanceAlertMeters() {
       label: row.label,
       alertSentAt: row.alert_sent_at,
       resetReminder: row.reset_reminder,
+      alertThreshold: row.alert_threshold,
     }));
 }
 
@@ -579,6 +604,7 @@ module.exports = {
   getUserStats,
   touchUser,
   setLowBalanceAlerts,
+  setLowBalanceAlertThreshold,
   getLowBalanceAlertMeters,
   getLowBalanceAlertStats,
   setLowBalanceAlertSentAt,

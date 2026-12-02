@@ -27,7 +27,7 @@ function helpText(config = DEFAULT_BOT_CONFIG) {
       `• /topup — start a new SUTD top-up\n` +
       `• /balance — check SUTD meter balance\n` +
       `• /topups — show SUTD top-up history\n` +
-      `• /alerts — get a message when your balance is low\n` +
+      `• /alerts — get a message when your balance is low (/alerts 10 sets the level)\n` +
       `• /paid — who has topped up your meter this semester\n` +
       `• /feedback — share feedback or report an issue\n` +
       `• /forget — clear your saved meters\n` +
@@ -61,7 +61,7 @@ function helpText(config = DEFAULT_BOT_CONFIG) {
     `• /usage — show last 7 days of daily consumption,\n` +
     `  estimated days remaining, and current balance\n` +
     `• /topups — show recent top-ups from the last 90 days\n` +
-    `• /alerts — get a message when your balance is low\n` +
+    `• /alerts — get a message when your balance is low (/alerts 10 sets the level)\n` +
     `• /paid — who has topped up your meter this semester\n` +
     `• /feedback — share feedback or report an issue\n` +
     `• /forget — clear your saved meters\n` +

@@ -74,6 +74,31 @@ describe("runLowBalanceCheck", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
+  test("uses the chat's own alert level", async () => {
+    store.setLowBalanceAlertThreshold("chat-1", [HOSTELS.CP2NUS], 10);
+    const { contexts, sendMessage } = makeContexts();
+
+    await runLowBalanceCheck({ store, contexts, fetchBalance: async () => 10 });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await runLowBalanceCheck({
+      store,
+      contexts,
+      fetchBalance: async () => 8.5,
+    });
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage.mock.calls[0][1]).toContain("alert level SGD 10.00");
+  });
+
+  test("a lower alert level stays quiet above it", async () => {
+    store.setLowBalanceAlertThreshold("chat-1", [HOSTELS.CP2NUS], 2);
+    const { contexts, sendMessage } = makeContexts();
+
+    await runLowBalanceCheck({ store, contexts, fetchBalance: async () => 3 });
+
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   test("ignores meters that have not opted in", async () => {
     store.saveUser("chat-2", "87654321", HOSTELS.CP2NUS);
     const { contexts, sendMessage } = makeContexts();
@@ -219,6 +244,33 @@ describe("/alerts", () => {
     expect(await run("/alerts")).toContain("🔔 Room (12345678)");
 
     expect(await run("/alerts off")).toContain("alerts are off");
+    expect(store.getLowBalanceAlertMeters()).toEqual([]);
+  });
+
+  test("sets an alert level, turning alerts on", async () => {
+    store.saveUser("chat-1", "12345678", HOSTELS.CP2NUS, "Room");
+
+    expect(await run("/alerts $7.50")).toContain("below SGD 7.50");
+    expect(store.getLowBalanceAlertMeters()).toMatchObject([
+      { meterId: "12345678", alertThreshold: 7.5 },
+    ]);
+    expect(await run("/alerts")).toContain(
+      "🔔 Room (12345678) · below SGD 7.50",
+    );
+    expect(await run("/alerts on")).toContain("below SGD 7.50");
+
+    expect(await run("/alerts default")).toContain("below SGD 5.00");
+    expect(store.getLowBalanceAlertMeters()[0].alertThreshold).toBeNull();
+  });
+
+  test("rejects amounts outside the range", async () => {
+    store.saveUser("chat-1", "12345678", HOSTELS.CP2NUS, "Room");
+
+    for (const text of ["/alerts 0.5", "/alerts 500", "/alerts soon"]) {
+      expect(await run(text)).toContain(
+        "Enter an amount between SGD 1.00 and SGD 100.00",
+      );
+    }
     expect(store.getLowBalanceAlertMeters()).toEqual([]);
   });
 

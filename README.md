@@ -269,7 +269,7 @@ To have an agent check your balance daily and send you a payment link when it ru
 | `/balance`   | Check meter balance                             |
 | `/usage`     | Show last 7 days of usage                       |
 | `/topups`    | Show recent top-ups                             |
-| `/alerts`    | Show or change low-balance alerts               |
+| `/alerts`    | Low-balance alerts: on, off, or set the level   |
 | `/paid`      | Who has topped up a meter this semester         |
 | `/meter`     | Group chats only: link the group to a meter     |
 | `/feedback`  | Share feedback or report an issue               |
@@ -281,7 +281,7 @@ To have an agent check your balance daily and send you a payment link when it ru
 
 ## Low-balance alerts
 
-People opt in with `/alerts on`, which covers the saved meters on that bot. Meters are saved when someone starts a top-up in the bot. Once a day, each opted-in meter is checked and its chat gets a message if the balance is below SGD 5. The message has a button that starts the bot's normal top-up flow, so the person still chooses the amount and pays by card.
+People opt in with `/alerts on`, which covers the saved meters on that bot. Meters are saved when someone starts a top-up in the bot. Once a day, each opted-in meter is checked and its chat gets a message if the balance is below its alert level: SGD 5 by default, or any amount from SGD 1 to SGD 100 set with `/alerts 10` (this also turns alerts on; `/alerts default` goes back to SGD 5). Groups set their own level the same way. The message has a button that starts the bot's normal top-up flow, so the person still chooses the amount and pays by card.
 
 Each meter gets one alert per low-balance episode, and can alert again once a check sees the balance back at SGD 5 or more. A failed lookup is skipped and never counts as a zero balance. Alerts stop if someone blocks the bot, and `/forget` removes them along with the meter.
 

@@ -1,6 +1,12 @@
 const { Markup } = require("telegraf");
 const { botContexts } = require("../bot");
-const { HOSTELS, LOW_BALANCE_THRESHOLD_SGD } = require("../constants");
+const { HOSTELS } = require("../constants");
+const {
+  THRESHOLD_RANGE_TEXT,
+  formatThreshold,
+  meterAlertThreshold,
+  parseAlertThreshold,
+} = require("./alertThreshold");
 const { savedMeterCallbackData } = require("./savedMeterPicker");
 const userStore = require("./userStore");
 const { track, captureException } = require("../../services/analytics");
@@ -9,8 +15,6 @@ const { getSutdMeterSummary } = require("../../services/sutdService");
 const { escHtml } = require("../../services/utils");
 const balanceReset = require("./balanceReset");
 const { getBotUsername, topupStartUrl } = require("./roommateShare");
-
-const THRESHOLD_TEXT = `SGD ${LOW_BALANCE_THRESHOLD_SGD.toFixed(2)}`;
 
 // A failed lookup gives null or "", and Number() would turn those into a
 // balance of 0 and send a false alert.
@@ -46,9 +50,11 @@ function buildAlertMessage(meter, balance, groupTopupUrl = null) {
     text:
       `⚠️ <b>Low balance</b>\n\n` +
       `🔌 ${escHtml(meter.label)} (<code>${meter.meterId}</code>)\n` +
-      `💰 SGD ${balance.toFixed(2)}\n\n` +
+      `💰 SGD ${balance.toFixed(2)} ` +
+      `(alert level ${formatThreshold(meterAlertThreshold(meter))})\n\n` +
       `Top up soon so your electricity doesn't run out. ` +
-      `Use /alerts off to stop these messages.`,
+      `Use /alerts off to stop these messages, or /alerts and an amount ` +
+      `to change the level.`,
     extra: {
       parse_mode: "HTML",
       ...(button ? Markup.inlineKeyboard([[button]]) : {}),
@@ -178,7 +184,7 @@ async function runLowBalanceCheck({
 
     await maybeSendResetReminder(meter, context, balance);
 
-    if (balance >= LOW_BALANCE_THRESHOLD_SGD) {
+    if (balance >= meterAlertThreshold(meter)) {
       if (meter.alertSentAt) {
         store.setLowBalanceAlertSentAt(meter.chatId, meter.meterId, meter.hostel, 0);
         summary.recovered += 1;
@@ -235,6 +241,14 @@ function startLowBalanceCheck(options) {
   return true;
 }
 
+// "SGD 10.00", or a pointer to /alerts when the meters differ.
+function describeLevels(meters) {
+  const levels = new Set(meters.map((meter) => meterAlertThreshold(meter)));
+  return levels.size === 1
+    ? formatThreshold([...levels][0])
+    : "its alert level (see /alerts)";
+}
+
 async function handleAlertsCommand(ctx, config, store = userStore) {
   const chatId = ctx.chat?.id;
   if (!chatId) return;
@@ -243,6 +257,7 @@ async function handleAlertsCommand(ctx, config, store = userStore) {
     .trim()
     .split(/\s+/)[1]
     ?.toLowerCase();
+  const threshold = parseAlertThreshold(action);
   const meters = store
     .getSavedMeters(chatId)
     .filter((meter) => config.allowedHostels.includes(meter.hostel));
@@ -260,20 +275,39 @@ async function handleAlertsCommand(ctx, config, store = userStore) {
     track("low_balance_alerts_changed", { chatId, enabled });
     return ctx.reply(
       enabled
-        ? `🔔 Low-balance alerts are on for your saved meters. We check about once a day and message you when a balance drops below ${THRESHOLD_TEXT}.\n\nAlerts can be late or missed, so check your balance before you rely on it.`
+        ? `🔔 Low-balance alerts are on for your saved meters. We check about once a day and message you when a balance drops below ${describeLevels(meters)}.\n\nAlerts can be late or missed, so check your balance before you rely on it.`
         : "🔕 Low-balance alerts are off.",
+      config.mainKeyboard,
+    );
+  }
+
+  if (threshold !== null || action === "default") {
+    store.setLowBalanceAlertThreshold(chatId, config.allowedHostels, threshold);
+    track("low_balance_threshold_changed", {
+      chatId,
+      threshold: threshold ?? "default",
+    });
+    const level = formatThreshold(
+      meterAlertThreshold({ alertThreshold: threshold }),
+    );
+    return ctx.reply(
+      `🔔 Low-balance alerts are on. We check about once a day and message you when a saved meter drops below ${level}.\n\nAlerts can be late or missed, so check your balance before you rely on it.`,
       config.mainKeyboard,
     );
   }
 
   const lines = meters.map(
     (meter) =>
-      `${meter.lowBalanceAlerts ? "🔔" : "🔕"} ${meter.label} (${meter.meterId})`,
+      `${meter.lowBalanceAlerts ? "🔔" : "🔕"} ${meter.label} (${meter.meterId})` +
+      ` · below ${formatThreshold(meterAlertThreshold(meter))}`,
   );
   return ctx.reply(
-    `Low-balance alerts message you when a saved meter drops below ${THRESHOLD_TEXT}.\n\n` +
+    (action ? `⚠️ Enter an amount between ${THRESHOLD_RANGE_TEXT}.\n\n` : "") +
+      "Low-balance alerts message you when a saved meter drops below its alert level.\n\n" +
       `${lines.join("\n")}\n\n` +
-      "Use /alerts on or /alerts off to change this.",
+      "Use /alerts on or /alerts off to change this, or /alerts and an amount, " +
+      "such as /alerts 10, to set the level (/alerts default goes back to " +
+      `${formatThreshold(meterAlertThreshold(null))}).`,
     config.mainKeyboard,
   );
 }

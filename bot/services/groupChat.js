@@ -13,6 +13,12 @@ const { fetchMeterSummary, meterHostel } = require("./inlineCards");
 const { track } = require("../../services/analytics");
 const { isValidMeterId } = require("../../services/validators");
 const { escHtml } = require("../../services/utils");
+const {
+  THRESHOLD_RANGE_TEXT,
+  formatThreshold,
+  meterAlertThreshold,
+  parseAlertThreshold,
+} = require("./alertThreshold");
 
 const GROUP_TYPES = new Set(["group", "supergroup"]);
 const PRESENT = new Set(["member", "administrator", "creator", "restricted"]);
@@ -189,7 +195,27 @@ function handleAlertsCommand(ctx, args, runtime, deps) {
   const meter = groupMeter(ctx.chat.id, config, deps.store);
   if (!meter) return htmlReply(ctx, NOT_LINKED_TEXT);
 
-  const action = args.toLowerCase();
+  const action = args.trim().toLowerCase();
+  const threshold = parseAlertThreshold(action);
+  if (threshold !== null || action === "default") {
+    deps.store.setLowBalanceAlertThreshold(
+      ctx.chat.id,
+      botOwnedHostels(config),
+      threshold,
+    );
+    track("low_balance_threshold_changed", {
+      chatId: ctx.chat.id,
+      threshold: threshold ?? "default",
+      group: true,
+    });
+    const level = formatThreshold(
+      meterAlertThreshold({ alertThreshold: threshold }),
+    );
+    return ctx.reply(
+      `🔔 Alerts are on. I'll post here when the balance drops below ${level} and before the semester reset.`,
+    );
+  }
+
   if (action === "on" || action === "off") {
     const enabled = action === "on";
     deps.store.setLowBalanceAlerts(
@@ -204,14 +230,16 @@ function handleAlertsCommand(ctx, args, runtime, deps) {
     });
     return ctx.reply(
       enabled
-        ? `🔔 Alerts are on. I'll post here when the balance drops below ${THRESHOLD_TEXT} and before the semester reset.`
+        ? `🔔 Alerts are on. I'll post here when the balance drops below ${formatThreshold(meterAlertThreshold(meter))} and before the semester reset.`
         : "🔕 Alerts are off for this group.",
     );
   }
 
   return ctx.reply(
-    `${meter.lowBalanceAlerts ? "🔔 Alerts are on" : "🔕 Alerts are off"} for this group. ` +
-      "Use /alerts on or /alerts off to change this.",
+    (action ? `⚠️ Enter an amount between ${THRESHOLD_RANGE_TEXT}.\n\n` : "") +
+      `${meter.lowBalanceAlerts ? "🔔 Alerts are on" : "🔕 Alerts are off"} for this group ` +
+      `(below ${formatThreshold(meterAlertThreshold(meter))}). ` +
+      "Use /alerts on or /alerts off to change this, or /alerts and an amount, such as /alerts 10, to set the level.",
   );
 }
 
@@ -314,7 +342,10 @@ const GROUP_COMMANDS = [
   { command: "topups", description: "Show recent top-ups" },
   { command: "paid", description: "Who has topped up this semester" },
   { command: "topup", description: "Top up in a private chat" },
-  { command: "alerts", description: "Turn balance alerts on or off" },
+  {
+    command: "alerts",
+    description: "Turn balance alerts on/off or set the level",
+  },
   { command: "help", description: "How to use me in a group" },
 ];
 

@@ -340,6 +340,25 @@ describe("group chats", () => {
     expect(store.getSavedMeters(GROUP_ID)[0].lowBalanceAlerts).toBe(true);
   });
 
+  test("/alerts with an amount sets the group's alert level", async () => {
+    store.setGroupMeter(GROUP_ID, "12345678", HOSTELS.CP2NUS, [HOSTELS.CP2NUS]);
+    await guard(groupCtx("/alerts off"), vi.fn());
+
+    const ctx = groupCtx("/alerts 12");
+    await guard(ctx, vi.fn());
+
+    expect(lastReply(ctx)[0]).toContain("below SGD 12.00");
+    expect(store.getSavedMeters(GROUP_ID)[0]).toMatchObject({
+      lowBalanceAlerts: true,
+      alertThreshold: 12,
+    });
+
+    const bad = groupCtx("/alerts 1000");
+    await guard(bad, vi.fn());
+    expect(lastReply(bad)[0]).toContain("Enter an amount between");
+    expect(store.getSavedMeters(GROUP_ID)[0].alertThreshold).toBe(12);
+  });
+
   test("says hello when added and forgets the meter when removed", async () => {
     const added = groupCtx(null, {
       myChatMember: {
