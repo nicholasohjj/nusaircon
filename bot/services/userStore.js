@@ -240,7 +240,12 @@ function getUnsettledBetMarkets() {
     .map(marketRow);
 }
 
-function createBetMarket({
+/**
+ * Opens a market unless the group already has one. Checking and inserting in
+ * one transaction stops two /bet commands at once from opening two.
+ * @returns {object|null} the new market, or null if one is already open
+ */
+const createBetMarket = db.transaction(function createBetMarket({
   groupId,
   meterId,
   hostel,
@@ -248,6 +253,7 @@ function createBetMarket({
   startDate,
   endDate,
 }) {
+  if (getOpenBetMarket(groupId)) return null;
   const { lastInsertRowid } = db
     .prepare(
       `
@@ -266,7 +272,7 @@ function createBetMarket({
       Date.now(),
     );
   return getBetMarket(Number(lastInsertRowid));
-}
+});
 
 /** A player's wallet in a group, created with the starting points if new. */
 function getBetWallet(groupId, userId, name, startingPoints) {

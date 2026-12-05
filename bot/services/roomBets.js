@@ -91,12 +91,18 @@ function computePayouts(stakes, actual, line) {
   const winPool = winners.reduce((sum, stake) => sum + stake.points, 0);
   const losePool = losers.reduce((sum, stake) => sum + stake.points, 0);
   const payouts = new Map();
+  let paid = 0;
   for (const stake of winners) {
-    payouts.set(
-      stake.userId,
-      stake.points + Math.floor((losePool * stake.points) / winPool),
-    );
+    const share = Math.floor((losePool * stake.points) / winPool);
+    payouts.set(stake.userId, stake.points + share);
+    paid += share;
   }
+  // Rounding each share down can leave a few points over. They go to the
+  // biggest winning stake, so the whole losing pool is always paid out.
+  const biggest = [...winners].sort(
+    (a, b) => b.points - a.points || a.userId.localeCompare(b.userId),
+  )[0];
+  payouts.set(biggest.userId, payouts.get(biggest.userId) + losePool - paid);
   return { outcome, refunded: false, payouts };
 }
 
@@ -179,16 +185,15 @@ async function handleBetCommand(
   { store, fetchAverage, now },
 ) {
   const groupId = ctx.chat.id;
-  const current = store.getOpenBetMarket(groupId);
-
-  if (current) {
-    const text = marketText(current, store.getBetStakes(current.id), now);
-    return ctx.reply(
-      (args ? "There's already a bet running here. Here it is:\n\n" : "") +
-        text,
+  const showCurrent = (current, note) =>
+    ctx.reply(
+      (note ? "There's already a bet running here. Here it is:\n\n" : "") +
+        marketText(current, store.getBetStakes(current.id), now),
       marketExtra(current, now),
     );
-  }
+
+  const current = store.getOpenBetMarket(groupId);
+  if (current) return showCurrent(current, Boolean(args));
 
   let line;
   if (args) {
@@ -221,6 +226,8 @@ async function handleBetCommand(
     startDate,
     endDate: addDays(startDate, WINDOW_DAYS - 1),
   });
+  // Someone else opened one while we were looking up last week's usage.
+  if (!market) return showCurrent(store.getOpenBetMarket(groupId), true);
   track("room_bet_opened", {
     chatId: groupId,
     meterId: meter.meterId,

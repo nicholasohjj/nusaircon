@@ -284,7 +284,9 @@ async function handleMembership(ctx, runtime, deps) {
 
   if (GONE.has(after)) {
     deps.store.forgetUser(chatId, botOwnedHostels(runtime.config));
-    deps.store.forgetBets(chatId);
+    // Only the bot that runs room bets (NUS) clears them, so the SUTD bot
+    // leaving a group that has both doesn't wipe the NUS bot's bets.
+    if (runtime.config.supportsUsage) deps.store.forgetBets(chatId);
     track("group_removed", { chatId });
     return;
   }

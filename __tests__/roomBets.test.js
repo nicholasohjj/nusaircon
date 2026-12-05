@@ -116,6 +116,25 @@ describe("lines and payouts", () => {
     );
   });
 
+  test("points left over from rounding go to the biggest winner", () => {
+    const stakes = [
+      { userId: "1", side: "over", points: 10 },
+      { userId: "2", side: "over", points: 20 },
+      { userId: "3", side: "over", points: 10 },
+      { userId: "4", side: "under", points: 10 },
+    ];
+    const { payouts } = roomBets.computePayouts(stakes, 15, 14);
+    expect(payouts).toEqual(
+      new Map([
+        ["1", 12],
+        ["2", 26],
+        ["3", 12],
+      ]),
+    );
+    const paidOut = [...payouts.values()].reduce((a, b) => a + b, 0);
+    expect(paidOut).toBe(50);
+  });
+
   test("a tie, a one-sided bet or missing data gives stakes back", () => {
     const stakes = [
       { userId: "1", side: "over", points: 30 },
@@ -197,6 +216,29 @@ describe("/bet in a group", () => {
     await makeGuard(store)(again, vi.fn());
     expect(again.reply.mock.calls[0][0]).toContain("already a bet running");
     expect(store.getOpenBetMarket(GROUP_ID).line).toBe(20);
+  });
+
+  test("two /bet commands at once open only one bet", async () => {
+    linkGroup(store);
+    let release;
+    const slow = new Promise((resolve) => {
+      release = resolve;
+    });
+    const guard = makeGuard(store, { fetchAverage: () => slow });
+    const first = groupCtx({ text: "/bet" });
+    const second = groupCtx({ text: "/bet" });
+    const pending = Promise.all([
+      guard(first, vi.fn()),
+      guard(second, vi.fn()),
+    ]);
+    release(2.03);
+    await pending;
+
+    const markets = store
+      .getUnsettledBetMarkets()
+      .filter((market) => market.groupId === String(GROUP_ID));
+    expect(markets).toHaveLength(1);
+    expect(second.reply.mock.calls[0][0]).toContain("already a bet running");
   });
 
   test("asks for a line when there's no recent usage", async () => {
@@ -375,6 +417,20 @@ describe("betting with the buttons", () => {
         { userId: "2", name: "Bo", points: 20 },
       ]);
     });
+  });
+
+  test("the SUTD bot leaving the group keeps the NUS bot's bets", async () => {
+    await tap("over");
+    const ctx = {
+      ...groupCtx(),
+      myChatMember: {
+        old_chat_member: { status: "member" },
+        new_chat_member: { status: "left" },
+      },
+    };
+    await makeGuard(store, { config: SUTD })(ctx, vi.fn());
+    expect(store.getOpenBetMarket(GROUP_ID)).not.toBeNull();
+    expect(store.getBetLeaderboard(GROUP_ID)).toHaveLength(1);
   });
 
   test("removing the bot from the group deletes its bets", async () => {
