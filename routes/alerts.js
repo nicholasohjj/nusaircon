@@ -1,6 +1,7 @@
 const { createHash, timingSafeEqual } = require("crypto");
 const express = require("express");
 const lowBalanceAlerts = require("../bot/services/lowBalanceAlerts");
+const roomBets = require("../bot/services/roomBets");
 
 function digest(value) {
   return createHash("sha256").update(String(value)).digest();
@@ -28,7 +29,9 @@ const router = express.Router();
 // outbound requests keep Railway Serverless awake until the check finishes.
 router.post("/low-balance-check", requireCronSecret, (req, res) => {
   const started = lowBalanceAlerts.startLowBalanceCheck();
-  return res.status(202).json({ ok: true, started });
+  // Room bets settle on the same daily run.
+  const betsStarted = roomBets.startBetSettlement();
+  return res.status(202).json({ ok: true, started, betsStarted });
 });
 
 module.exports = { router };

@@ -22,6 +22,7 @@ The legacy NUS CP2 fallback (`cp2.evs.com.sg`) is hidden from the web app and bo
 - SUTD balance, top-up history, and top-up support
 - Analytics tracking and error capture throughout the flow
 - Opt-in low-balance alerts on Telegram, with a button to start a top-up
+- Room bets in NUS group chats: `/bet` on next week's spend with play points (no cash value), settled from the meter's daily usage on the daily alert run; `/points` shows standings
 - Read-only [MCP server](#connect-your-own-claude-mcp), so people can connect their own Claude and set their own instructions
 
 ## Architecture

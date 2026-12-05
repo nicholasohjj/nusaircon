@@ -162,6 +162,230 @@ function getTopupTotals(meterId, hostels, since) {
     .map((row) => ({ chatId: row.chat_id, total: row.total, count: row.count }));
 }
 
+// Room bets: a group bets play points on its own meter's spend over 7 days.
+// Points have no cash value and can't be bought, sold or moved between groups.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bet_markets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id   TEXT NOT NULL,
+    meter_id   TEXT NOT NULL,
+    hostel     TEXT NOT NULL,
+    line       REAL NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date   TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'open',
+    actual     REAL,
+    created_at INTEGER NOT NULL
+  )
+`);
+db.exec(
+  "CREATE INDEX IF NOT EXISTS bet_markets_group ON bet_markets (group_id, status)",
+);
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bet_stakes (
+    market_id INTEGER NOT NULL,
+    user_id   TEXT NOT NULL,
+    side      TEXT NOT NULL,
+    points    INTEGER NOT NULL,
+    PRIMARY KEY (market_id, user_id)
+  )
+`);
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bet_wallets (
+    group_id TEXT NOT NULL,
+    user_id  TEXT NOT NULL,
+    name     TEXT NOT NULL,
+    points   INTEGER NOT NULL,
+    PRIMARY KEY (group_id, user_id)
+  )
+`);
+
+function marketRow(row) {
+  return row
+    ? {
+        id: row.id,
+        groupId: row.group_id,
+        meterId: row.meter_id,
+        hostel: row.hostel,
+        line: row.line,
+        startDate: row.start_date,
+        endDate: row.end_date,
+        status: row.status,
+        actual: row.actual,
+      }
+    : null;
+}
+
+/** The group's market that hasn't been settled yet, or null. */
+function getOpenBetMarket(groupId) {
+  return marketRow(
+    db
+      .prepare(
+        "SELECT * FROM bet_markets WHERE group_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1",
+      )
+      .get(String(groupId)),
+  );
+}
+
+function getBetMarket(id) {
+  return marketRow(
+    db.prepare("SELECT * FROM bet_markets WHERE id = ?").get(id),
+  );
+}
+
+function getUnsettledBetMarkets() {
+  return db
+    .prepare("SELECT * FROM bet_markets WHERE status = 'open' ORDER BY id")
+    .all()
+    .map(marketRow);
+}
+
+function createBetMarket({
+  groupId,
+  meterId,
+  hostel,
+  line,
+  startDate,
+  endDate,
+}) {
+  const { lastInsertRowid } = db
+    .prepare(
+      `
+      INSERT INTO bet_markets
+        (group_id, meter_id, hostel, line, start_date, end_date, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `,
+    )
+    .run(
+      String(groupId),
+      meterId,
+      hostel,
+      line,
+      startDate,
+      endDate,
+      Date.now(),
+    );
+  return getBetMarket(Number(lastInsertRowid));
+}
+
+/** A player's wallet in a group, created with the starting points if new. */
+function getBetWallet(groupId, userId, name, startingPoints) {
+  db.prepare(
+    `
+    INSERT INTO bet_wallets (group_id, user_id, name, points) VALUES (?, ?, ?, ?)
+    ON CONFLICT(group_id, user_id) DO UPDATE SET name = excluded.name
+  `,
+  ).run(String(groupId), String(userId), name, startingPoints);
+  return db
+    .prepare(
+      "SELECT points FROM bet_wallets WHERE group_id = ? AND user_id = ?",
+    )
+    .get(String(groupId), String(userId)).points;
+}
+
+function getBetStakes(marketId) {
+  return db
+    .prepare("SELECT user_id, side, points FROM bet_stakes WHERE market_id = ?")
+    .all(marketId)
+    .map((row) => ({
+      userId: row.user_id,
+      side: row.side,
+      points: row.points,
+    }));
+}
+
+/**
+ * Moves points from a wallet onto a side of a market, in one transaction.
+ * @returns {{ ok: true, staked: number, balance: number } |
+ *   { ok: false, reason: "points" | "side" }}
+ */
+const placeBetStake = db.transaction((market, userId, side, points) => {
+  const user = String(userId);
+  const wallet = db
+    .prepare(
+      "SELECT points FROM bet_wallets WHERE group_id = ? AND user_id = ?",
+    )
+    .get(market.groupId, user);
+  if (!wallet || wallet.points < points) return { ok: false, reason: "points" };
+
+  const existing = db
+    .prepare(
+      "SELECT side, points FROM bet_stakes WHERE market_id = ? AND user_id = ?",
+    )
+    .get(market.id, user);
+  if (existing && existing.side !== side) return { ok: false, reason: "side" };
+
+  db.prepare(
+    "UPDATE bet_wallets SET points = points - ? WHERE group_id = ? AND user_id = ?",
+  ).run(points, market.groupId, user);
+  db.prepare(
+    `
+    INSERT INTO bet_stakes (market_id, user_id, side, points) VALUES (?, ?, ?, ?)
+    ON CONFLICT(market_id, user_id) DO UPDATE SET points = points + excluded.points
+  `,
+  ).run(market.id, user, side, points);
+
+  return {
+    ok: true,
+    staked: (existing?.points || 0) + points,
+    balance: wallet.points - points,
+  };
+});
+
+/**
+ * Closes a market and pays out, in one transaction.
+ * @param {Map<string, number>} payouts user ID → points to add
+ * @param {number} floor wallets in the group below this are raised to it
+ */
+const settleBetMarket = db.transaction(
+  (market, status, actual, payouts, floor) => {
+    const changed = db
+      .prepare(
+        "UPDATE bet_markets SET status = ?, actual = ? WHERE id = ? AND status = 'open'",
+      )
+      .run(status, actual, market.id).changes;
+    if (!changed) return false;
+    const add = db.prepare(
+      "UPDATE bet_wallets SET points = points + ? WHERE group_id = ? AND user_id = ?",
+    );
+    for (const [userId, points] of payouts)
+      add.run(points, market.groupId, userId);
+    db.prepare(
+      "UPDATE bet_wallets SET points = ? WHERE group_id = ? AND points < ?",
+    ).run(floor, market.groupId, floor);
+    return true;
+  },
+);
+
+function getBetLeaderboard(groupId, limit = 10) {
+  return db
+    .prepare(
+      `
+      SELECT user_id, name, points FROM bet_wallets
+      WHERE group_id = ?
+      ORDER BY points DESC, name
+      LIMIT ?
+    `,
+    )
+    .all(String(groupId), limit)
+    .map((row) => ({
+      userId: row.user_id,
+      name: row.name,
+      points: row.points,
+    }));
+}
+
+function forgetBets(groupId) {
+  const id = String(groupId);
+  db.transaction(() => {
+    db.prepare(
+      "DELETE FROM bet_stakes WHERE market_id IN (SELECT id FROM bet_markets WHERE group_id = ?)",
+    ).run(id);
+    db.prepare("DELETE FROM bet_markets WHERE group_id = ?").run(id);
+    db.prepare("DELETE FROM bet_wallets WHERE group_id = ?").run(id);
+  })();
+}
+
 /**
  * Links a group chat to one meter, replacing any earlier link. Alerts start
  * on, since getting them in the room's chat is the point of linking. Groups
@@ -186,10 +410,20 @@ function setGroupMeter(groupId, meterId, hostel, ownedHostels) {
 
 /** A group that became a supergroup gets a new ID; keep its meter. */
 function moveChat(fromChatId, toChatId) {
-  db.prepare("UPDATE OR REPLACE user_meters SET chat_id = ? WHERE chat_id = ?").run(
-    String(toChatId),
-    String(fromChatId),
-  );
+  const from = String(fromChatId);
+  const to = String(toChatId);
+  db.transaction(() => {
+    db.prepare(
+      "UPDATE OR REPLACE user_meters SET chat_id = ? WHERE chat_id = ?",
+    ).run(to, from);
+    db.prepare("UPDATE bet_markets SET group_id = ? WHERE group_id = ?").run(
+      to,
+      from,
+    );
+    db.prepare(
+      "UPDATE OR REPLACE bet_wallets SET group_id = ? WHERE group_id = ?",
+    ).run(to, from);
+  })();
 }
 
 function defaultLabel(meterId) {
@@ -616,4 +850,14 @@ module.exports = {
   getTopupTotals,
   setGroupMeter,
   moveChat,
+  getOpenBetMarket,
+  getBetMarket,
+  getUnsettledBetMarkets,
+  createBetMarket,
+  getBetWallet,
+  getBetStakes,
+  placeBetStake,
+  settleBetMarket,
+  getBetLeaderboard,
+  forgetBets,
 };

@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const request = require("supertest");
 const { HOSTELS, createBotConfig } = require("../bot/constants");
 const lowBalanceAlerts = require("../bot/services/lowBalanceAlerts");
+const roomBets = require("../bot/services/roomBets");
 const { handleAlertsCommand, parseBalance, runLowBalanceCheck } =
   lowBalanceAlerts;
 const { app } = require("../server");
@@ -288,11 +289,13 @@ describe("/alerts", () => {
 
 describe("POST /internal/low-balance-check", () => {
   let start;
+  let settle;
 
   beforeEach(() => {
     start = vi
       .spyOn(lowBalanceAlerts, "startLowBalanceCheck")
       .mockReturnValue(true);
+    settle = vi.spyOn(roomBets, "startBetSettlement").mockReturnValue(true);
     process.env.LOW_BALANCE_CRON_SECRET = "right-secret";
   });
 
@@ -325,7 +328,8 @@ describe("POST /internal/low-balance-check", () => {
       .set("Authorization", "Bearer right-secret")
       .expect(202);
 
-    expect(res.body).toEqual({ ok: true, started: true });
+    expect(res.body).toEqual({ ok: true, started: true, betsStarted: true });
     expect(start).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
   });
 });

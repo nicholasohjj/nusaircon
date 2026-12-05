@@ -10,6 +10,8 @@ const { handleMeterIdLookup } = require("./lookup");
 const { getBotUsername, topupStartUrl } = require("./roommateShare");
 const { buildGroupPaidText } = require("./whoPaid");
 const { fetchMeterSummary, meterHostel } = require("./inlineCards");
+const roomBets = require("./roomBets");
+const { fetchAverageDaily } = require("./balanceReset");
 const { track } = require("../../services/analytics");
 const { isValidMeterId } = require("../../services/validators");
 const { escHtml } = require("../../services/utils");
@@ -58,6 +60,12 @@ function groupIntro(config) {
     "/topups: recent top-ups",
     "/paid: who has topped up this semester",
     "/topup: top up in a private chat with me",
+    ...(config.supportsUsage
+      ? [
+          "/bet: bet play points on this room's spend next week",
+          "/points: who's winning",
+        ]
+      : []),
     "",
     `I'll also post here when the balance drops below ${THRESHOLD_TEXT} and before the semester reset. /alerts off stops that.`,
   ];
@@ -253,6 +261,21 @@ async function handlePaidCommand(ctx, runtime, deps) {
   );
 }
 
+async function handleBetCommand(ctx, args, runtime, deps) {
+  if (!runtime.config.supportsUsage) {
+    return ctx.reply(
+      "⚠️ Room bets need usage history, which SUTD meters don't have yet.",
+    );
+  }
+  const meter = groupMeter(ctx.chat.id, runtime.config, deps.store);
+  if (!meter) return htmlReply(ctx, NOT_LINKED_TEXT);
+  return roomBets.handleBetCommand(ctx, args, meter, {
+    store: deps.store,
+    fetchAverage: deps.fetchAverage,
+    now: deps.clock(),
+  });
+}
+
 async function handleMembership(ctx, runtime, deps) {
   const update = ctx.myChatMember;
   const before = update?.old_chat_member?.status;
@@ -261,6 +284,7 @@ async function handleMembership(ctx, runtime, deps) {
 
   if (GONE.has(after)) {
     deps.store.forgetUser(chatId, botOwnedHostels(runtime.config));
+    deps.store.forgetBets(chatId);
     track("group_removed", { chatId });
     return;
   }
@@ -284,6 +308,11 @@ async function handleGroupUpdate(ctx, runtime, deps) {
   }
 
   if (ctx.callbackQuery) {
+    const handled = await roomBets.handleBetAction(ctx, {
+      store: deps.store,
+      now: deps.clock(),
+    });
+    if (handled) return;
     return ctx
       .answerCbQuery("Open a private chat with me to do that.")
       .catch(() => {});
@@ -310,6 +339,11 @@ async function handleGroupUpdate(ctx, runtime, deps) {
       return handleAlertsCommand(ctx, args, runtime, deps);
     case "paid":
       return handlePaidCommand(ctx, runtime, deps);
+    case "bet":
+      return handleBetCommand(ctx, args, runtime, deps);
+    case "points":
+      if (!runtime.config.supportsUsage) return;
+      return roomBets.handlePointsCommand(ctx, deps);
     default:
       return;
   }
@@ -320,6 +354,8 @@ function createGroupGuard(runtime, deps = {}) {
     store: userStore,
     fetchSummary: fetchMeterSummary,
     lookup: handleMeterIdLookup,
+    fetchAverage: fetchAverageDaily,
+    clock: () => Date.now(),
     ...deps,
   };
   return async (ctx, next) => {
@@ -346,12 +382,16 @@ const GROUP_COMMANDS = [
     command: "alerts",
     description: "Turn balance alerts on/off or set the level",
   },
+  { command: "bet", description: "Bet play points on next week's spend" },
+  { command: "points", description: "Room bet standings" },
   { command: "help", description: "How to use me in a group" },
 ];
 
+const USAGE_COMMANDS = new Set(["usage", "bet", "points"]);
+
 function groupCommands(config) {
   return GROUP_COMMANDS.filter(
-    (entry) => entry.command !== "usage" || config.supportsUsage,
+    (entry) => !USAGE_COMMANDS.has(entry.command) || config.supportsUsage,
   );
 }
 
