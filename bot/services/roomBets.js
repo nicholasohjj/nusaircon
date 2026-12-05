@@ -1,5 +1,4 @@
 const { Markup } = require("telegraf");
-const { botContexts } = require("../bot");
 const userStore = require("./userStore");
 const balanceReset = require("./balanceReset");
 const { getMeterUsage } = require("../../services/ore");
@@ -353,7 +352,9 @@ function resultText(market, stakes, settled, names) {
  */
 async function runBetSettlement({
   store = userStore,
-  contexts = botContexts,
+  // Required lazily: ../bot needs a bot token, and the group chat code loads
+  // this module even where there is none, such as the UI tests in CI.
+  contexts = require("../bot").botContexts,
   fetchUsage = getMeterUsage,
   now = Date.now(),
 } = {}) {
