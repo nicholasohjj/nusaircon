@@ -2,7 +2,6 @@ const { DEFAULT_BOT_CONFIG } = require("../constants");
 const { groupCommands } = require("./groupChat");
 
 const SERVER_URL = process.env.SERVER_URL || "http://localhost:3000";
-const GITHUB_URL = process.env.GITHUB_URL;
 
 // No bot @username here: underscores in it would break legacy Markdown.
 const ROOMMATES_HELP =
@@ -35,8 +34,7 @@ function helpText(config = DEFAULT_BOT_CONFIG) {
       `• /help — show this message\n\n` +
       ROOMMATES_HELP +
       `*Terms of Use*\n` +
-      `${SERVER_URL}/app/terms\n\n` +
-      `Open source · ${GITHUB_URL}`
+      `${SERVER_URL}/app/terms`
     );
   }
 
@@ -69,8 +67,7 @@ function helpText(config = DEFAULT_BOT_CONFIG) {
     `• /help — show this message\n\n` +
     ROOMMATES_HELP +
     `*Terms of Use*\n` +
-    `${SERVER_URL}/app/terms\n\n` +
-    `Open source · ${GITHUB_URL}`
+    `${SERVER_URL}/app/terms`
   );
 }
 
