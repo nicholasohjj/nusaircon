@@ -48,6 +48,7 @@ function helpText(config = DEFAULT_BOT_CONFIG) {
     `• UTown Residences\n` +
     `• RVRC\n` +
     `• Valour House\n` +
+    `• Selected hall blocks: Eusoff & Temasek (A), Kent Ridge & Sheares (A, B), KEVII (B, C, D)\n` +
     `  → uses cp2nus.evs.com.sg\n\n` +
     // `• Legacy CP2 fallback is available if your meter has not migrated\n\n` +
     `*Accepted NUS top-up amount*\n` +
@@ -90,8 +91,9 @@ function longDescription(config = DEFAULT_BOT_CONFIG) {
   return (
     "Top up your NUS hostel EVS electricity meter by credit card, check your balance, " +
     "see 7-day usage, and view recent top-ups — all inside Telegram. Supports PGPR, " +
-    "Houses @ PGP, Residential Colleges, NUS College, UTown Residences, RVRC, and " +
-    "Valour House. Tap Start to begin."
+    "Houses @ PGP, Residential Colleges, NUS College, UTown Residences, RVRC, " +
+    "Valour House, and selected blocks at Eusoff, Temasek, Kent Ridge, Sheares and " +
+    "KEVII halls. Tap Start to begin."
   );
 }
 

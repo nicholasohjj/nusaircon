@@ -81,7 +81,7 @@ const LANDING_COPY = {
   cp2nus: {
     title: "NUS CP2NUS EVS Top Up",
     subtitle:
-      "Use the CP2NUS EVS system for supported NUS hostel meters, including UTown Residences, RVRC, Valour House, PGPR, Houses at PGP, Residential Colleges, and NUS College.",
+      "Use the CP2NUS EVS system for supported NUS hostel meters, including UTown Residences, RVRC, Valour House, PGPR, Houses at PGP, Residential Colleges, NUS College, and selected blocks at Eusoff, Temasek, Kent Ridge, Sheares and KEVII halls.",
   },
   balance: {
     title: "EVS Meter Balance Check",
@@ -742,7 +742,8 @@ export default function HomePage({
           <p>
             <strong>CP2NUS:</strong> NUS hostel meters, including PGPR, Houses
             at PGP, Residential Colleges, NUS College, UTown Residences, RVRC,
-            and Valour House.
+            Valour House, and selected hall blocks: Eusoff &amp; Temasek (A),
+            Kent Ridge &amp; Sheares (A, B), KEVII (B, C, D).
           </p>
           {/* <p>
             <strong>Legacy CP2:</strong> use only if your meter has not

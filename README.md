@@ -6,7 +6,7 @@ A Telegram bot and web app for supported EVS electricity meters. Supported NUS a
 
 | Hostel group                                          | EVS system          |
 | ----------------------------------------------------- | ------------------- |
-| NUS hostels, including PGPR, Houses @ PGP, Residential Colleges, NUS College, UTown Residences, RVRC, Valour House | `cp2nus.evs.com.sg` |
+| NUS hostels, including PGPR, Houses @ PGP, Residential Colleges, NUS College, UTown Residences, RVRC, Valour House, and air-conditioned blocks at Eusoff & Temasek (A), Kent Ridge & Sheares (A, B) and KEVII (B, C, D) | `cp2nus.evs.com.sg` |
 | SUTD                                                  | `SUTDMain` / `EVSSUTDWebPOS` |
 
 The legacy NUS CP2 fallback (`cp2.evs.com.sg`) is hidden from the web app and bot. Its backend routes and services are kept but are not linked from any UI; see [CP2 — legacy NUS fallback (hidden)](#cp2--legacy-nus-fallback-hidden).
