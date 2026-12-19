@@ -41,6 +41,19 @@ const HOSTEL_GROUPS = [
     minAmount: 10,
     maxAmount: 50,
   },
+  // Saved meters store their position in this list, so new groups go at
+  // the end. HOSTEL_GROUP_DISPLAY_ORDER sets the order the buttons appear in.
+  {
+    label:
+      "Halls: Eusoff & Temasek (A), Kent Ridge & Sheares (A, B), KEVII (B, C, D) (CP2NUS)",
+    id: "cp2nus-halls",
+    basePath: "/cp2nus",
+    loadingPath: "/cp2nus/loading",
+    topupSupported: true,
+    usageSupported: true,
+    minAmount: 6,
+    maxAmount: 50,
+  },
   // Legacy CP2 fallback — hidden from the UI; backend routes are kept.
   // {
   //   label: "Legacy CP2 fallback",
@@ -53,6 +66,12 @@ const HOSTEL_GROUPS = [
   //   maxAmount: 50,
   // },
 ];
+
+const HOSTEL_GROUP_DISPLAY_ORDER = [0, 1, 3, 2];
+const DISPLAYED_HOSTEL_GROUPS = HOSTEL_GROUP_DISPLAY_ORDER.map((i) => [
+  HOSTEL_GROUPS[i],
+  i,
+]);
 
 const MODES = [
   { id: "topup", label: "Top Up" },
@@ -767,9 +786,9 @@ export default function HomePage({
           <div className={styles.field}>
             <label className={styles.label}>Hostel</label>
             <div className={styles.groupList}>
-              {HOSTEL_GROUPS.map((g, i) => (
+              {DISPLAYED_HOSTEL_GROUPS.map(([g, i]) => (
                 <button
-                  key={i}
+                  key={g.id}
                   type="button"
                   aria-pressed={groupIndex === i}
                   className={[
@@ -907,7 +926,7 @@ export default function HomePage({
           <div className={styles.field}>
             <label className={styles.label}>Hostel / system</label>
             <div className={styles.groupList}>
-              {HOSTEL_GROUPS.map((g, i) => (
+              {DISPLAYED_HOSTEL_GROUPS.map(([g, i]) => (
                 <button
                   key={g.id}
                   type="button"

@@ -47,6 +47,12 @@ function getUtownHostelButton() {
   });
 }
 
+function getHallsHostelButton() {
+  return screen.getByRole("button", {
+    name: /^Halls: Eusoff & Temasek \(A\), Kent Ridge & Sheares \(A, B\), KEVII \(B, C, D\) \(CP2NUS\)$/i,
+  });
+}
+
 function getSutdHostelButton() {
   return screen.getByRole("button", {
     name: /^SUTD$/i,
@@ -773,7 +779,18 @@ describe("HomePage › static rendering", () => {
     renderHomePage();
     expect(getPgprHostelButton()).toBeInTheDocument();
     expect(getUtownHostelButton()).toBeInTheDocument();
+    expect(getHallsHostelButton()).toBeInTheDocument();
     expect(queryLegacyCp2HostelButton()).not.toBeInTheDocument();
+  });
+
+  test("lists the hall blocks before SUTD", () => {
+    renderHomePage();
+    const buttons = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(buttons.indexOf(getHallsHostelButton().textContent)).toBeLessThan(
+      buttons.indexOf("SUTD"),
+    );
   });
 
   test("renders meter ID input", () => {
@@ -874,6 +891,30 @@ describe("HomePage › saved meters", () => {
       "87654321",
     );
     expect(getUtownHostelButton().className).toMatch(/Active/i);
+  });
+
+  test("keeps saved SUTD meters on SUTD after the hall group was added", () => {
+    window.localStorage.setItem(
+      WEB_PROFILE_STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        activeId: "2:20001234",
+        profiles: [
+          {
+            id: "2:20001234",
+            label: "Sutd room",
+            meterId: "20001234",
+            groupIndex: 2,
+            savedAt: 1,
+          },
+        ],
+      }),
+    );
+
+    renderHomePage();
+
+    expect(getSutdHostelButton().className).toMatch(/Active/i);
+    expect(getHallsHostelButton().className).not.toMatch(/Active/i);
   });
 
   test("migrates the old single saved meter shape", () => {
@@ -1384,6 +1425,33 @@ describe("HomePage › submission", () => {
     );
     expect(assignSpy).toHaveBeenCalledWith(
       expect.stringContaining("txtAmount=20"),
+    );
+  });
+
+  test("sends hall block meters to the cp2nus webapp", () => {
+    const assignSpy = vi.fn();
+    Object.defineProperty(window, "location", {
+      writable: true,
+      value: { ...window.location, href: "" },
+    });
+    Object.defineProperty(window.location, "href", {
+      set: assignSpy,
+      get: () => "",
+    });
+
+    renderHomePage();
+    fireEvent.click(getHallsHostelButton());
+    fireEvent.change(screen.getByPlaceholderText(/8-digit meter ID/i), {
+      target: { value: "12345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "$20" }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+
+    expect(assignSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/cp2nus/webapp?"),
+    );
+    expect(assignSpy).toHaveBeenCalledWith(
+      expect.stringContaining("txtMtrId=12345678"),
     );
   });
 
