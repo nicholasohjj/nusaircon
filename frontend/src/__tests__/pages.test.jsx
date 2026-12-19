@@ -731,7 +731,7 @@ describe("HomePage › static rendering", () => {
   test("renders page title", () => {
     renderHomePage();
     expect(
-      screen.getByRole("heading", { name: /NUS and SUTD EVS Top Up/i }),
+      screen.getByRole("heading", { name: /NUS and SUTD Aircon Top Up/i }),
     ).toBeInTheDocument();
   });
 
@@ -740,7 +740,7 @@ describe("HomePage › static rendering", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /NUS CP2NUS EVS Top Up/i,
+        name: /NUS Hostel Aircon Top Up/i,
       }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Supported Systems/i)).toBeInTheDocument();
@@ -761,7 +761,7 @@ describe("HomePage › static rendering", () => {
     renderHomePage({ initialMode: "balance", landingKey: "balance" });
 
     expect(
-      screen.getByRole("heading", { name: /^EVS Meter Balance Check$/i }),
+      screen.getByRole("heading", { name: /^Aircon Balance Check$/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Balance$/i }).className).toMatch(
       /Active/i,

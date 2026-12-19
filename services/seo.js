@@ -7,21 +7,21 @@ const SEO_HEAD_END = "<!-- seo:head:end -->";
 
 const SITE_NAME = "EVS Meter Tools";
 const HOME_DESCRIPTION =
-  "Check supported NUS and SUTD EVS meter balances and top-up history, and top up supported EVS meters online.";
+  "Top up NUS and SUTD hostel aircon credit online. Check supported NUS and SUTD EVS meter balances, usage and top-up history.";
 // const CP2_DESCRIPTION =
 //   "Legacy CP2 top-up flow for NUS hostel meters that have not migrated to CP2NUS.";
 const CP2NUS_DESCRIPTION =
-  "Top up and check EVS meter balances for supported NUS hostel meters through the CP2NUS EVS system.";
+  "Top up NUS hostel aircon credit and check EVS meter balances for supported NUS hostel meters through the CP2NUS EVS system.";
 const BALANCE_DESCRIPTION =
-  "Check supported NUS and SUTD EVS meter balances online before topping up.";
+  "Check your NUS or SUTD hostel aircon credit: supported NUS and SUTD EVS meter balances online, before topping up.";
 const SUTD_DESCRIPTION =
-  "Check SUTD EVS meter balances and top-up history, and top up supported SUTD EVS meters online.";
+  "Top up SUTD hostel aircon credit online. Check SUTD EVS meter balances and top-up history, and top up supported SUTD EVS meters.";
 const TERMS_DESCRIPTION =
   "Terms of Use for the unofficial EVS Meter Tools bot and web app for supported EVS electricity meters.";
 
 const PUBLIC_PAGE_SEO = {
   "/app/": {
-    title: "NUS and SUTD EVS Top Up | EVS Meter Tools",
+    title: "NUS and SUTD Aircon Top Up (EVS) | EVS Meter Tools",
     description: HOME_DESCRIPTION,
     canonicalPath: "/app/",
     ogType: "website",
@@ -38,7 +38,7 @@ const PUBLIC_PAGE_SEO = {
   //   audienceType: "Legacy CP2 EVS meter users",
   // },
   "/app/cp2nus": {
-    title: "NUS CP2NUS EVS Top Up | EVS Meter Tools",
+    title: "NUS Hostel Aircon Top Up (CP2NUS EVS) | EVS Meter Tools",
     description: CP2NUS_DESCRIPTION,
     canonicalPath: "/app/cp2nus",
     ogType: "website",
@@ -46,7 +46,7 @@ const PUBLIC_PAGE_SEO = {
     audienceType: "NUS CP2NUS EVS meter users",
   },
   "/app/balance": {
-    title: "EVS Meter Balance Check | EVS Meter Tools",
+    title: "NUS and SUTD Aircon Balance Check (EVS) | EVS Meter Tools",
     description: BALANCE_DESCRIPTION,
     canonicalPath: "/app/balance",
     ogType: "website",
@@ -54,7 +54,7 @@ const PUBLIC_PAGE_SEO = {
     audienceType: "NUS and SUTD EVS meter users checking meter balance",
   },
   "/app/sutd": {
-    title: "SUTD EVS Top Up | EVS Meter Tools",
+    title: "SUTD Aircon Top Up (EVS) | EVS Meter Tools",
     description: SUTD_DESCRIPTION,
     canonicalPath: "/app/sutd",
     ogType: "website",
@@ -171,12 +171,14 @@ function buildStructuredData(metadata, baseUrl = "") {
     "@context": "https://schema.org",
     "@type": metadata.schemaType,
     name: metadata.schemaType === "WebPage" ? metadata.title : SITE_NAME,
+    alternateName: "NUS Aircon Top Up",
     url: metadata.canonicalUrl,
     description: metadata.description,
     inLanguage: "en-SG",
     isPartOf: {
       "@type": "WebSite",
       name: SITE_NAME,
+      alternateName: "NUS Aircon Top Up",
       url: siteUrl,
     },
   };

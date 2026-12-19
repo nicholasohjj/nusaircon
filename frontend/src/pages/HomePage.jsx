@@ -64,9 +64,9 @@ const MODES = [
 
 const LANDING_COPY = {
   default: {
-    title: "NUS and SUTD EVS Top Up",
+    title: "NUS and SUTD Aircon Top Up",
     subtitle:
-      "Check supported EVS meter balances, usage, top-up history, or start a secure top-up. NUS hostel top-ups use CP2NUS.",
+      "Top up your hostel aircon credit. Check supported EVS meter balances, usage, top-up history, or start a secure top-up. NUS hostel top-ups use CP2NUS.",
   },
   // cp2: {
   //   title: "Legacy CP2 EVS Top Up",
@@ -74,24 +74,24 @@ const LANDING_COPY = {
   //     "Use the legacy CP2 EVS system only if your NUS hostel meter has not migrated to CP2NUS.",
   // },
   "cp2nus-migrated": {
-    title: "NUS CP2NUS EVS Top Up",
+    title: "NUS Hostel Aircon Top Up",
     subtitle:
-      "Use the CP2NUS EVS system for migrated NUS hostel meters, including PGPR, Houses at PGP, Residential Colleges, and NUS College.",
+      "Top up aircon credit through the CP2NUS EVS system for migrated NUS hostel meters, including PGPR, Houses at PGP, Residential Colleges, and NUS College.",
   },
   cp2nus: {
-    title: "NUS CP2NUS EVS Top Up",
+    title: "NUS Hostel Aircon Top Up",
     subtitle:
-      "Use the CP2NUS EVS system for supported NUS hostel meters, including UTown Residences, RVRC, Valour House, PGPR, Houses at PGP, Residential Colleges, NUS College, and selected blocks at Eusoff, Temasek, Kent Ridge, Sheares and KEVII halls.",
+      "Top up aircon credit through the CP2NUS EVS system for supported NUS hostel meters, including UTown Residences, RVRC, Valour House, PGPR, Houses at PGP, Residential Colleges, NUS College, and selected blocks at Eusoff, Temasek, Kent Ridge, Sheares and KEVII halls.",
   },
   balance: {
-    title: "EVS Meter Balance Check",
+    title: "Aircon Balance Check",
     subtitle:
-      "Check supported NUS and SUTD EVS meter balances online before starting a top-up.",
+      "Check your aircon credit: supported NUS and SUTD EVS meter balances, before starting a top-up.",
   },
   sutd: {
-    title: "SUTD EVS Top Up",
+    title: "SUTD Aircon Top Up",
     subtitle:
-      "Check SUTD EVS meter balance and top-up history, or start a secure SUTD meter top-up.",
+      "Top up your SUTD hostel aircon credit. Check SUTD EVS meter balance and top-up history, or start a secure SUTD meter top-up.",
   },
 };
 

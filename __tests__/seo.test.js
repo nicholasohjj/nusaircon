@@ -56,19 +56,19 @@ describe("SEO metadata", () => {
     const sutd = getSeoMetadata("/app/sutd", "https://example.com/");
     const terms = getSeoMetadata("/app/terms", "https://example.com/");
 
-    expect(home.title).toBe("NUS and SUTD EVS Top Up | EVS Meter Tools");
+    expect(home.title).toBe("NUS and SUTD Aircon Top Up (EVS) | EVS Meter Tools");
     expect(home.description).toContain("NUS and SUTD EVS meter");
     expect(home.canonicalUrl).toBe("https://example.com/app/");
     expect(home.robots).toBe("index, follow");
-    expect(cp2nus.title).toBe("NUS CP2NUS EVS Top Up | EVS Meter Tools");
+    expect(cp2nus.title).toBe("NUS Hostel Aircon Top Up (CP2NUS EVS) | EVS Meter Tools");
     expect(cp2nus.description).toContain("CP2NUS");
     expect(cp2nus.canonicalUrl).toBe("https://example.com/app/cp2nus");
     expect(cp2nus.robots).toBe("index, follow");
-    expect(balance.title).toBe("EVS Meter Balance Check | EVS Meter Tools");
+    expect(balance.title).toBe("NUS and SUTD Aircon Balance Check (EVS) | EVS Meter Tools");
     expect(balance.description).toContain("meter balances");
     expect(balance.canonicalUrl).toBe("https://example.com/app/balance");
     expect(balance.robots).toBe("index, follow");
-    expect(sutd.title).toBe("SUTD EVS Top Up | EVS Meter Tools");
+    expect(sutd.title).toBe("SUTD Aircon Top Up (EVS) | EVS Meter Tools");
     expect(sutd.description).toContain("SUTD EVS meter balances");
     expect(sutd.canonicalUrl).toBe("https://example.com/app/sutd");
     expect(sutd.robots).toBe("index, follow");
