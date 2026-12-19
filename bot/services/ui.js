@@ -77,7 +77,7 @@ function shortDescription(config = DEFAULT_BOT_CONFIG) {
     return "Check your SUTD EVS electricity balance and top up by card — right in Telegram.";
   }
 
-  return "Check your hostel EVS electricity balance and top up by card — right in Telegram.";
+  return "Check your hostel aircon electricity balance and top up by card — right in Telegram.";
 }
 
 function longDescription(config = DEFAULT_BOT_CONFIG) {
