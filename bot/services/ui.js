@@ -74,7 +74,7 @@ function helpText(config = DEFAULT_BOT_CONFIG) {
 
 function shortDescription(config = DEFAULT_BOT_CONFIG) {
   if (config.audience === "sutd") {
-    return "Check your SUTD EVS electricity balance and top up by card — right in Telegram.";
+    return "Check your SUTD aircon electricity balance and top up by card — right in Telegram.";
   }
 
   return "Check your hostel aircon electricity balance and top up by card — right in Telegram.";
@@ -83,13 +83,13 @@ function shortDescription(config = DEFAULT_BOT_CONFIG) {
 function longDescription(config = DEFAULT_BOT_CONFIG) {
   if (config.audience === "sutd") {
     return (
-      "Top up your SUTD EVS electricity meter by credit card, check your balance, " +
+      "Top up your SUTD aircon electricity meter by credit card, check your balance, " +
       "and view recent top-ups — all inside Telegram. Tap Start to begin."
     );
   }
 
   return (
-    "Top up your NUS hostel EVS electricity meter by credit card, check your balance, " +
+    "Top up your NUS hostel aircon electricity meter by credit card, check your balance, " +
     "see 7-day usage, and view recent top-ups — all inside Telegram. Supports PGPR, " +
     "Houses @ PGP, Residential Colleges, NUS College, UTown Residences, RVRC, " +
     "Valour House, and selected blocks at Eusoff, Temasek, Kent Ridge, Sheares and " +

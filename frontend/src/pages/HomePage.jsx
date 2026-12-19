@@ -85,7 +85,7 @@ const LANDING_COPY = {
   default: {
     title: "NUS and SUTD Aircon Top Up",
     subtitle:
-      "Top up your hostel aircon credit. Check supported EVS meter balances, usage, top-up history, or start a secure top-up. NUS hostel top-ups use CP2NUS.",
+      "Top up your hostel aircon credit. Check your aircon balance, usage and top-up history, or start a secure top-up. NUS hostel top-ups use CP2NUS.",
   },
   // cp2: {
   //   title: "Legacy CP2 EVS Top Up",
@@ -105,12 +105,12 @@ const LANDING_COPY = {
   balance: {
     title: "Aircon Balance Check",
     subtitle:
-      "Check your aircon credit: supported NUS and SUTD EVS meter balances, before starting a top-up.",
+      "Check your NUS or SUTD hostel aircon balance before starting a top-up.",
   },
   sutd: {
     title: "SUTD Aircon Top Up",
     subtitle:
-      "Top up your SUTD hostel aircon credit. Check SUTD EVS meter balance and top-up history, or start a secure SUTD meter top-up.",
+      "Top up your SUTD hostel aircon credit. Check your aircon balance and top-up history, or start a secure top-up.",
   },
 };
 
